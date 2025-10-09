@@ -1,132 +1,131 @@
 <?php
-/*
- * -----------------------------------------------------------------
- * CONFIGURACIÓN DE LA BASE DE DATOS
- * -----------------------------------------------------------------
- */
-$dbHost = 'localhost';
-$dbUser = 'root';
-$dbPass = '';
-$dbName = 'annabellica';
 
-// Conexión
-$conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
-if ($conexion->connect_error) {
-    // En un sistema real, no mostrarías el error detallado por seguridad.
-    die("Error de conexión: " . $conexion->connect_error);
+// --- CONFIGURACIÓN DEL SORTEO "BOLETO DORADO" ---
+
+/**
+ * ¡Ajusta estos valores!
+ *
+ * PROBABILIDAD: Define la suerte. Un valor de 200 significa 1 probabilidad entre 200 de ganar.
+ * Un número más bajo aumenta la probabilidad de un ganador temprano.
+ */
+define('PROBABILIDAD', 200);
+
+/**
+ * UMBRAL_DE_SEGURIDAD: El número de escaneo que garantiza un ganador si nadie ha ganado por suerte antes.
+ * Debe ser un número que ESTÉS SEGURO que se alcanzará. Si vendiste 300 boletos, 150 es un buen número.
+ */
+define('UMBRAL_DE_SEGURIDAD', 150);
+
+
+// --- Nombres de archivos de estado ---
+$file_config = 'sorteo_config.json';
+$file_scanned = 'escananeados.txt';
+
+
+// --- INICIO DE LA LÓGICA ---
+
+header('Content-Type: text/html; charset=utf-8');
+
+// 1. Obtener el ID del boleto desde la URL
+$ticket_id = isset($_GET['id']) ? htmlspecialchars($_GET['id']) : null;
+
+if (!$ticket_id) {
+    // Termina la ejecución si no hay ID
+    http_response_code(400); // Bad Request
+    echo "<h1>Error</h1><p>No se proporcionó un ID de boleto.</p>";
+    exit();
 }
 
-// Valores por defecto para la página (estado inválido)
-$color_fondo = 'red';
-$mensaje_principal = 'BOLETO INVÁLIDO';
-$mensaje_secundario = 'El código del boleto no fue proporcionado o no es válido.';
-$numero_boleto = 'N/A';
-$hora_escaneo = '';
+// 2. Validación Anti-Fraude: Revisar si el boleto ya fue escaneado
+$scanned_tickets = file_exists($file_scanned) ? file($file_scanned, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+if (in_array($ticket_id, $scanned_tickets)) {
+    http_response_code(409); // Conflict
+    echo "<h1>Boleto ya registrado</h1><p>Este boleto fue escaneado previamente. No se puede volver a usar.</p>";
+    exit();
+}
 
-// 1. Verificar si se recibió un 'id' en la URL
-if (isset($_GET['id']) && !empty($_GET['id'])) {
-    $id_recibido = $_GET['id'];
+// 3. Leer la configuración actual del sorteo
+$config = json_decode(file_get_contents($file_config), true);
 
-    // 2. Preparar la consulta para buscar el boleto de forma segura
-    $stmt = $conexion->prepare("SELECT id, escaneado, fecha_escaneo FROM boletos WHERE codigo_qr = ?");
-    $stmt->bind_param("s", $id_recibido);
-    $stmt->execute();
-    $resultado = $stmt->get_result();
+// 4. Lógica Principal del Sorteo
+if ($config['ganador_reclamado']) {
+    // Si ya hay un ganador, solo da la bienvenida y registra el boleto
+    file_put_contents($file_scanned, $ticket_id . PHP_EOL, FILE_APPEND);
+    echo "<h1>¡Bienvenido!</h1><p>El premio ya fue entregado. ¡Disfruta la fiesta!</p>";
 
-    // 3. Comprobar si el boleto existe en la base de datos
-    if ($resultado->num_rows > 0) {
-        $boleto = $resultado->fetch_assoc();
-        $numero_boleto = $boleto['id'];
+} else {
+    // Si todavía no hay ganador, empieza la emoción...
 
-        // 4. Verificar si el boleto ya fue escaneado
-        if ($boleto['escaneado']) {
-            // -- CASO: BOLETO YA UTILIZADO --
-            $color_fondo = 'red';
-            $mensaje_principal = 'ACCESO DENEGADO';
-            $mensaje_secundario = 'Este boleto ya fue utilizado.';
-            // Formateamos la fecha guardada para mostrarla amigablemente
-            $hora_escaneo = 'Escaneado previamente el: ' . date("d/m/Y h:i:s A", strtotime($boleto['fecha_escaneo']));
-        } else {
-            // -- CASO: ¡ACCESO VÁLIDO! ES EL PRIMER ESCANEO --
-            $color_fondo = 'green';
-            $mensaje_principal = 'ACCESO VÁLIDO';
-            $mensaje_secundario = '¡Que disfrutes el evento!';
-            
-            // Establecer la zona horaria correcta (ej. para México)
-            date_default_timezone_set('America/Mexico_City');
-            $hora_actual_db = date("Y-m-d H:i:s");
-            $hora_actual_display = date("d/m/Y h:i:s A");
-            $hora_escaneo = 'Escaneado ahora: ' . $hora_actual_display;
+    // Incrementa el contador de escaneos válidos
+    $config['contador_actual']++;
+    $current_scan_number = $config['contador_actual'];
 
-            // 5. ¡Importante! Actualizar la base de datos para marcar el boleto como usado
-            $update_stmt = $conexion->prepare("UPDATE boletos SET escaneado = TRUE, fecha_escaneo = ? WHERE codigo_qr = ?");
-            $update_stmt->bind_param("ss", $hora_actual_db, $id_recibido);
-            $update_stmt->execute();
-            $update_stmt->close();
+    $is_winner = false;
+
+    // --- Comprobar si es el ganador ---
+
+    // Fase 1: ¿Gana por llegar al umbral de seguridad?
+    if ($current_scan_number >= UMBRAL_DE_SEGURIDAD) {
+        $is_winner = true;
+        // Mensaje para el log o debug: echo "Ganador por umbral de seguridad.";
+    }
+    // Fase 2: Si no ganó por umbral, ¿gana por suerte?
+    else {
+        if (rand(1, PROBABILIDAD) == 1) {
+            $is_winner = true;
+            // Mensaje para el log o debug: echo "Ganador por suerte.";
         }
     }
-    // Si el boleto no existe, se queda con los mensajes de error por defecto.
-    
-    $stmt->close();
+
+    // --- Reaccionar si es el ganador o no ---
+
+    if ($is_winner) {
+        // ¡ES EL GANADOR!
+        $config['ganador_reclamado'] = true;
+
+        echo "<h1>¡FELICIDADES, ERES EL GANADOR DEL BOLETO DORADO!</h1>";
+        echo "<h2>Boleto #{$ticket_id}</h2>";
+
+        // --- Animación de Confeti ---
+        echo <<<HTML
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+<script>
+    // Duración de 1 minuto
+    var duration = 60 * 1000;
+    var animationEnd = Date.now() + duration;
+    var defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+
+    function randomInRange(min, max) {
+        return Math.random() * (max - min) + min;
+    }
+
+    var interval = setInterval(function() {
+        var timeLeft = animationEnd - Date.now();
+
+        if (timeLeft <= 0) {
+            return clearInterval(interval);
+        }
+
+        var particleCount = 50 * (timeLeft / duration);
+        
+        // Lanza confeti desde dos puntos en la parte superior para el efecto lluvia
+        confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } }));
+        confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } }));
+    }, 250);
+</script>
+HTML;
+
+    } else {
+        // No es el ganador, un asistente más.
+        echo "<h1>¡Bienvenido!</h1><p>Boleto #{$ticket_id} registrado.</p>";
+        echo "<p><small>Eres el visitante número {$current_scan_number}</small></p>";
+    }
+
+    // Guarda el estado actualizado del sorteo y registra el boleto
+    file_put_contents($file_config, json_encode($config));
+    file_put_contents($file_scanned, $ticket_id . PHP_EOL, FILE_APPEND);
 }
 
-$conexion->close();
-?>
+exit();
 
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Validador de Boletos</title>
-    <style>
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            color: white;
-            text-align: center;
-            transition: background-color 0.3s ease;
-        }
-        .container {
-            padding: 50px;
-            border-radius: 20px;
-            background-color: rgba(0, 0, 0, 0.25);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-        }
-        h1 {
-            font-size: 6vw; /* Se ajusta al ancho de la pantalla */
-            margin: 0;
-            font-weight: bold;
-            text-transform: uppercase;
-        }
-        p {
-            font-size: 2vw;
-        }
-        .info {
-            font-size: 1.8vw;
-            margin-top: 40px;
-            font-weight: lighter;
-        }
-        .info strong {
-            font-weight: bold;
-        }
-        /* Colores de fondo dinámicos */
-        .green { background-color: #27ae60; } /* Verde éxito */
-        .red { background-color: #c0392b; } /* Rojo denegado */
-    </style>
-</head>
-<body class="<?php echo htmlspecialchars($color_fondo); ?>">
-    <div class="container">
-        <h1><?php echo htmlspecialchars($mensaje_principal); ?></h1>
-        <p><?php echo htmlspecialchars($mensaje_secundario); ?></p>
-        <div class="info">
-            <strong>Número de Boleto:</strong> <?php echo htmlspecialchars($numero_boleto); ?><br>
-            <em><?php echo htmlspecialchars($hora_escaneo); ?></em>
-        </div>
-    </div>
-</body>
-</html>
+?>

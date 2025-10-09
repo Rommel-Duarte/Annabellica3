@@ -11,10 +11,11 @@ $dbName = 'annabellica';
 
 // --- Nombres de archivos de estado ---
 $file_config = 'sorteo_config.json';
-$file_scanned = 'escananeados.txt';
 
 // --- INICIO DE LA LÓGICA ---
 header('Content-Type: text/html; charset=utf-8');
+// Habilitar reportes de errores de MySQLi para depuración
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 // --- Variables para la vista con valores por defecto ---
 $color_fondo = 'red';
@@ -28,54 +29,63 @@ $confetti_script = ''; // No hay confeti por defecto
 $codigo_qr = isset($_GET['id']) ? htmlspecialchars($_GET['id']) : null;
 
 if ($codigo_qr) {
-    // Conexión a la base de datos
-    $conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
-    if ($conexion->connect_error) {
-        // En un entorno de producción, esto debería registrarse en un log y no mostrarse.
-        $mensaje_secundario = "Error interno del servidor.";
-    } else {
-        // 2. Buscar el código QR en la base de datos para obtener el ID numérico
-        $stmt = $conexion->prepare("SELECT id FROM boletos WHERE codigo_qr = ?");
+    $conexion = null; // Inicializar la variable de conexión
+    try {
+        // Conexión a la base de datos
+        $conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
+        $conexion->set_charset('utf8mb4');
+
+        // 2. Buscar el código QR y su estado en la base de datos
+        $stmt = $conexion->prepare("SELECT id, escaneado, fecha_escaneo FROM boletos WHERE codigo_qr = ?");
         $stmt->bind_param("s", $codigo_qr);
         $stmt->execute();
         $resultado = $stmt->get_result();
 
         if ($resultado->num_rows > 0) {
             $boleto = $resultado->fetch_assoc();
-            $ticket_id_numerico = $boleto['id']; // ¡Este es el número de boleto correcto!
+            $ticket_id_numerico = $boleto['id'];
             $numero_boleto = $ticket_id_numerico;
+            $ya_fue_escaneado = $boleto['escaneado'];
+            $fecha_escaneo_db = $boleto['fecha_escaneo'];
 
             date_default_timezone_set('America/Mexico_City');
-            $hora_actual_display = date("d/m/Y h:i:s A");
-            $hora_escaneo = 'Escaneado: ' . $hora_actual_display;
 
-            // 3. Validación Anti-Fraude: Revisar si el ID numérico del boleto ya fue escaneado
-            $scanned_tickets = file_exists($file_scanned) ? file($file_scanned, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
-            if (in_array($ticket_id_numerico, $scanned_tickets)) {
+            // 3. Validación Anti-Fraude: Revisar si el boleto ya fue escaneado desde la DB
+            if ($ya_fue_escaneado) {
                 $color_fondo = 'red';
                 $mensaje_principal = 'ACCESO DENEGADO';
                 $mensaje_secundario = 'Este boleto ya fue utilizado.';
-                $hora_escaneo = 'Escaneado previamente.';
+                $fecha_formateada = date("d/m/Y h:i:s A", strtotime($fecha_escaneo_db));
+                $hora_escaneo = 'Escaneado previamente: ' . $fecha_formateada;
             } else {
-                // 4. Lógica Principal del Sorteo
-                $config = json_decode(file_get_contents($file_config), true);
+                // 4. Marcar como escaneado en la DB ANTES de cualquier otra cosa
+                $update_stmt = $conexion->prepare("UPDATE boletos SET escaneado = 1, fecha_escaneo = NOW() WHERE id = ?");
+                $update_stmt->bind_param("i", $ticket_id_numerico);
+                $update_stmt->execute();
+                
+                // Verificar si la actualización fue exitosa
+                if ($update_stmt->affected_rows > 0) {
+                    $hora_actual_display = date("d/m/Y h:i:s A");
+                    $hora_escaneo = 'Escaneado: ' . $hora_actual_display;
 
-                if ($config['ganador_reclamado']) {
-                    $color_fondo = 'green';
-                    $mensaje_principal = 'ACCESO VÁLIDO';
-                    $mensaje_secundario = '¡Que disfrutes el evento! (El premio ya fue reclamado)';
-                    file_put_contents($file_scanned, $ticket_id_numerico . PHP_EOL, FILE_APPEND);
-                } else {
-                    $config['contador_actual']++;
-                    $current_scan_number = $config['contador_actual'];
-                    $is_winner = ($current_scan_number >= UMBRAL_DE_SEGURIDAD || rand(1, PROBABILIDAD) == 1);
+                    // 5. Lógica Principal del Sorteo
+                    $config = json_decode(file_get_contents($file_config), true);
 
-                    if ($is_winner) {
-                        $config['ganador_reclamado'] = true;
-                        $color_fondo = 'gold';
-                        $mensaje_principal = '¡FELICIDADES!';
-                        $mensaje_secundario = '¡Eres el ganador del Boleto Dorado!';
-                        $confetti_script = <<<HTML
+                    if ($config['ganador_reclamado']) {
+                        $color_fondo = 'green';
+                        $mensaje_principal = 'ACCESO VÁLIDO';
+                        $mensaje_secundario = '¡Que disfrutes el evento! (El premio ya fue reclamado)';
+                    } else {
+                        $config['contador_actual']++;
+                        $current_scan_number = $config['contador_actual'];
+                        $is_winner = ($current_scan_number >= UMBRAL_DE_SEGURIDAD || rand(1, PROBABILIDAD) == 1);
+
+                        if ($is_winner) {
+                            $config['ganador_reclamado'] = true;
+                            $color_fondo = 'gold';
+                            $mensaje_principal = '¡FELICIDADES!';
+                            $mensaje_secundario = '¡Eres el ganador del Boleto Dorado!';
+                            $confetti_script = <<<HTML
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 <script>
     document.body.style.backgroundColor = '#ffd700';
@@ -91,19 +101,34 @@ if ($codigo_qr) {
     }, 250);
 </script>
 HTML;
-                    } else {
-                        $color_fondo = 'green';
-                        $mensaje_principal = 'ACCESO VÁLIDO';
-                        $mensaje_secundario = '¡Que disfrutes el evento!';
+                        } else {
+                            $color_fondo = 'green';
+                            $mensaje_principal = 'ACCESO VÁLIDO';
+                            $mensaje_secundario = '¡Que disfrutes el evento!';
+                        }
+                        file_put_contents($file_config, json_encode($config));
                     }
-                    file_put_contents($file_config, json_encode($config));
-                    file_put_contents($file_scanned, $ticket_id_numerico . PHP_EOL, FILE_APPEND);
+                } else {
+                    // Si la actualización falla por alguna razón.
+                    $color_fondo = 'red';
+                    $mensaje_principal = 'ERROR DE SISTEMA';
+                    $mensaje_secundario = 'No se pudo marcar el boleto como escaneado. Intente de nuevo.';
                 }
+                $update_stmt->close();
             }
-        } // Si no, se usan los mensajes de boleto inválido por defecto.
-
+        } // Si no hay resultados, se usan los mensajes de boleto inválido por defecto.
+        
         $stmt->close();
-        $conexion->close();
+
+    } catch (mysqli_sql_exception $e) {
+        // Capturar errores de base de datos (conexión, consulta, etc.)
+        $mensaje_principal = 'ERROR DE CONEXIÓN';
+        $mensaje_secundario = 'No se pudo completar la operación. Verifique la base de datos.';
+        // En un entorno real, registrar el error: error_log($e->getMessage());
+    } finally {
+        if ($conexion) {
+            $conexion->close();
+        }
     }
 }
 // Si no hay 'id' en la URL, se usan los valores por defecto iniciales.

@@ -1,8 +1,13 @@
 <?php
 
-// --- CONFIGURACIÓN DEL SORTEO "BOLETO DORADO" ---
+// --- CONFIGURACIÓN DEL SORTEO Y DB ---
 define('PROBABILIDAD', 200);
 define('UMBRAL_DE_SEGURIDAD', 150);
+
+$dbHost = 'localhost';
+$dbUser = 'root';
+$dbPass = '';
+$dbName = 'annabellica';
 
 // --- Nombres de archivos de estado ---
 $file_config = 'sorteo_config.json';
@@ -14,73 +19,69 @@ header('Content-Type: text/html; charset=utf-8');
 // --- Variables para la vista con valores por defecto ---
 $color_fondo = 'red';
 $mensaje_principal = 'BOLETO INVÁLIDO';
-$mensaje_secundario = 'El código del boleto no fue proporcionado.';
+$mensaje_secundario = 'El código del boleto no fue proporcionado o no existe.';
 $numero_boleto = 'N/A';
 $hora_escaneo = '';
 $confetti_script = ''; // No hay confeti por defecto
 
-// 1. Obtener el ID del boleto desde la URL
-$ticket_id = isset($_GET['id']) ? htmlspecialchars($_GET['id']) : null;
+// 1. Obtener el código QR de la URL
+$codigo_qr = isset($_GET['id']) ? htmlspecialchars($_GET['id']) : null;
 
-if (!$ticket_id) {
-    // Termina la ejecución si no hay ID, usando los valores por defecto
-} else {
-    $numero_boleto = $ticket_id;
-    date_default_timezone_set('America/Mexico_City');
-    $hora_actual_display = date("d/m/Y h:i:s A");
-    $hora_escaneo = 'Escaneado: ' . $hora_actual_display;
-
-    // 2. Validación Anti-Fraude: Revisar si el boleto ya fue escaneado
-    $scanned_tickets = file_exists($file_scanned) ? file($file_scanned, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
-    if (in_array($ticket_id, $scanned_tickets)) {
-        $color_fondo = 'red';
-        $mensaje_principal = 'ACCESO DENEGADO';
-        $mensaje_secundario = 'Este boleto ya fue utilizado.';
-        // Podríamos intentar leer la fecha de modificación del archivo para dar una hora aproximada
-        // pero sería complejo. Lo dejamos así por simplicidad.
-        $hora_escaneo = 'Escaneado previamente.';
-
+if ($codigo_qr) {
+    // Conexión a la base de datos
+    $conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
+    if ($conexion->connect_error) {
+        // En un entorno de producción, esto debería registrarse en un log y no mostrarse.
+        $mensaje_secundario = "Error interno del servidor.";
     } else {
-        // 3. Leer la configuración actual del sorteo
-        $config = json_decode(file_get_contents($file_config), true);
+        // 2. Buscar el código QR en la base de datos para obtener el ID numérico
+        $stmt = $conexion->prepare("SELECT id FROM boletos WHERE codigo_qr = ?");
+        $stmt->bind_param("s", $codigo_qr);
+        $stmt->execute();
+        $resultado = $stmt->get_result();
 
-        // 4. Lógica Principal del Sorteo
-        if ($config['ganador_reclamado']) {
-            // Si ya hay un ganador, solo da la bienvenida
-            $color_fondo = 'green';
-            $mensaje_principal = 'ACCESO VÁLIDO';
-            $mensaje_secundario = '¡Que disfrutes el evento! (El premio ya fue reclamado)';
-            file_put_contents($file_scanned, $ticket_id . PHP_EOL, FILE_APPEND);
+        if ($resultado->num_rows > 0) {
+            $boleto = $resultado->fetch_assoc();
+            $ticket_id_numerico = $boleto['id']; // ¡Este es el número de boleto correcto!
+            $numero_boleto = $ticket_id_numerico;
 
-        } else {
-            // Si todavía no hay ganador...
-            $config['contador_actual']++;
-            $current_scan_number = $config['contador_actual'];
-            $is_winner = false;
+            date_default_timezone_set('America/Mexico_City');
+            $hora_actual_display = date("d/m/Y h:i:s A");
+            $hora_escaneo = 'Escaneado: ' . $hora_actual_display;
 
-            if ($current_scan_number >= UMBRAL_DE_SEGURIDAD || rand(1, PROBABILIDAD) == 1) {
-                $is_winner = true;
-            }
+            // 3. Validación Anti-Fraude: Revisar si el ID numérico del boleto ya fue escaneado
+            $scanned_tickets = file_exists($file_scanned) ? file($file_scanned, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+            if (in_array($ticket_id_numerico, $scanned_tickets)) {
+                $color_fondo = 'red';
+                $mensaje_principal = 'ACCESO DENEGADO';
+                $mensaje_secundario = 'Este boleto ya fue utilizado.';
+                $hora_escaneo = 'Escaneado previamente.';
+            } else {
+                // 4. Lógica Principal del Sorteo
+                $config = json_decode(file_get_contents($file_config), true);
 
-            if ($is_winner) {
-                // ¡ES EL GANADOR!
-                $config['ganador_reclamado'] = true;
-                $color_fondo = 'gold'; // Un color especial para el ganador
-                $mensaje_principal = '¡FELICIDADES!';
-                $mensaje_secundario = '¡Eres el ganador del Boleto Dorado!';
+                if ($config['ganador_reclamado']) {
+                    $color_fondo = 'green';
+                    $mensaje_principal = 'ACCESO VÁLIDO';
+                    $mensaje_secundario = '¡Que disfrutes el evento! (El premio ya fue reclamado)';
+                    file_put_contents($file_scanned, $ticket_id_numerico . PHP_EOL, FILE_APPEND);
+                } else {
+                    $config['contador_actual']++;
+                    $current_scan_number = $config['contador_actual'];
+                    $is_winner = ($current_scan_number >= UMBRAL_DE_SEGURIDAD || rand(1, PROBABILIDAD) == 1);
 
-                $confetti_script = <<<HTML
+                    if ($is_winner) {
+                        $config['ganador_reclamado'] = true;
+                        $color_fondo = 'gold';
+                        $mensaje_principal = '¡FELICIDADES!';
+                        $mensaje_secundario = '¡Eres el ganador del Boleto Dorado!';
+                        $confetti_script = <<<HTML
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 <script>
-    document.body.style.backgroundColor = '#ffd700'; // Fondo dorado
-    var duration = 60 * 1000;
-    var animationEnd = Date.now() + duration;
+    document.body.style.backgroundColor = '#ffd700';
+    var duration = 60 * 1000, animationEnd = Date.now() + duration;
     var defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
-
-    function randomInRange(min, max) {
-        return Math.random() * (max - min) + min;
-    }
-
+    function randomInRange(min, max) { return Math.random() * (max - min) + min; }
     var interval = setInterval(function() {
         var timeLeft = animationEnd - Date.now();
         if (timeLeft <= 0) return clearInterval(interval);
@@ -90,19 +91,23 @@ if (!$ticket_id) {
     }, 250);
 </script>
 HTML;
-            } else {
-                // No es el ganador
-                $color_fondo = 'green';
-                $mensaje_principal = 'ACCESO VÁLIDO';
-                $mensaje_secundario = '¡Que disfrutes el evento!';
+                    } else {
+                        $color_fondo = 'green';
+                        $mensaje_principal = 'ACCESO VÁLIDO';
+                        $mensaje_secundario = '¡Que disfrutes el evento!';
+                    }
+                    file_put_contents($file_config, json_encode($config));
+                    file_put_contents($file_scanned, $ticket_id_numerico . PHP_EOL, FILE_APPEND);
+                }
             }
+        } // Si no, se usan los mensajes de boleto inválido por defecto.
 
-            // Guarda el estado y registra el boleto
-            file_put_contents($file_config, json_encode($config));
-            file_put_contents($file_scanned, $ticket_id . PHP_EOL, FILE_APPEND);
-        }
+        $stmt->close();
+        $conexion->close();
     }
 }
+// Si no hay 'id' en la URL, se usan los valores por defecto iniciales.
+
 ?>
 
 <!DOCTYPE html>
@@ -147,10 +152,9 @@ HTML;
         .info strong {
             font-weight: bold;
         }
-        /* Colores de fondo dinámicos */
         .green { background-color: #27ae60; }
         .red { background-color: #c0392b; }
-        .gold { background-color: #ffd700; color: #333; } /* Estilo para el ganador */
+        .gold { background-color: #ffd700; color: #333; }
     </style>
 </head>
 <body class="<?php echo htmlspecialchars($color_fondo); ?>">
@@ -162,6 +166,6 @@ HTML;
             <em><?php echo htmlspecialchars($hora_escaneo); ?></em>
         </div>
     </div>
-    <?php echo $confetti_script; // Imprime el script de confeti si es el ganador ?>
+    <?php echo $confetti_script; ?>
 </body>
 </html>

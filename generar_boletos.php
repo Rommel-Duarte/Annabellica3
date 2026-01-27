@@ -37,7 +37,7 @@ if (!is_dir($qrCodePath)) {
  * GENERACIÓN DE BOLETOS
  * -----------------------------------------------------------------
  */
-$cantidad_boletos = 100;
+$cantidad_boletos = 297;
 
 // --- MEJORA: Usar una única sentencia preparada fuera del bucle ---
 $stmt = $conexion->prepare("INSERT INTO boletos (codigo_qr, escaneado) VALUES (?, FALSE)");

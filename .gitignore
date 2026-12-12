@@ -1,0 +1,5 @@
+# Dependencias de Composer (se instalan con: composer install)
+/vendor/
+
+# Archivos generados por SonarQube
+/.scannerwork/

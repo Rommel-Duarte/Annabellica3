@@ -18,9 +18,9 @@ $carpeta_salida = 'boletos/';
 /*
  * AJUSTA LAS COORDENADAS Y ESTILOS
  */
-$posicion_x = 240.468;
-$posicion_y = 571.113;
-$qr_size = 598;
+$posicion_x = 240;
+$posicion_y = 610;
+$qr_size = 596;
 
 // Conexión a la base de datos
 $conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);

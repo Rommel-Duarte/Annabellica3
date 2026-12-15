@@ -4,10 +4,7 @@ echo "<h1>Creando Boletos Visuales...</h1>";
 /*
  * CONFIGURACIÓN
  */
-$dbHost = 'localhost';
-$dbUser = 'root';
-$dbPass = '';
-$dbName = 'annabellica';
+require 'config.php';
 
 // CAMBIO 1: Actualizamos el nombre a .png
 $ruta_plantilla = 'plantilla.png'; 

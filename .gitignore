@@ -3,3 +3,7 @@
 
 # Archivos generados por SonarQube
 /.scannerwork/
+
+# Boletos y códigos QR generados (contienen códigos válidos, no se suben)
+/boletos/
+/qrcodes/

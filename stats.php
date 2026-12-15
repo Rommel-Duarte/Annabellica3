@@ -1,8 +1,5 @@
 <?php
-$dbHost = 'localhost';
-$dbUser = 'root';
-$dbPass = '';
-$dbName = 'annabellica';
+require 'config.php';
 
 try {
     $conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
@@ -50,7 +47,7 @@ try {
     <meta http-equiv="refresh" content="30">
 </head>
 <body>
-    <h1>Panel de Control - Annavalentines Party</h1>
+    <h1>Panel de Control</h1>
     
     <div class="grid">
         <div class="card">

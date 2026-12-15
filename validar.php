@@ -1,10 +1,7 @@
 <?php
 
 // --- CONFIGURACIÓN DE LA DB ---
-$dbHost = 'localhost';
-$dbUser = 'root';
-$dbPass = '';
-$dbName = 'annabellica';
+require 'config.php';
 
 // --- INICIO DE LA LÓGICA ---
 header('Content-Type: text/html; charset=utf-8');

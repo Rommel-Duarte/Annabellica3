@@ -12,10 +12,7 @@ use Endroid\QrCode\ErrorCorrectionLevel;
  * CONFIGURACIÓN DE LA BASE DE DATOS
  * -----------------------------------------------------------------
  */
-$dbHost = 'localhost';
-$dbUser = 'root';
-$dbPass = '';
-$dbName = 'annabellica'; // Ajustado al nombre de tu proyecto, cámbialo si es necesario.
+require 'config.php';
 
 // Conexión a la base de datos
 $conexion = new mysqli($dbHost, $dbUser, $dbPass, $dbName);

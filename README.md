@@ -9,6 +9,19 @@ en la puerta.
   <img src="docs/boleto-ejemplo.jpg" alt="Boleto de ejemplo generado por el sistema" width="280">
 </p>
 
+## En números
+
+Datos reales de **Annabellica IV** (30 de octubre de 2026):
+
+- **900 boletos de preventa** generados con el sistema y distribuidos a **6 vendedores**
+  mediante carpetas de Google Drive (150 a cada uno).
+- **730 boletos entregados** a asistentes, entre ventas, promociones y cortesías.
+- **647 accesos validados** con QR en la entrada (el **89 %** de los boletos entregados),
+  en unas **3 horas**.
+- Hora pico: **279 validaciones** entre las 11 PM y las 12 AM (unas 4–5 por minuto).
+- Cada boleto solo se pudo usar una vez: el sistema rechazaba los repetidos y mostraba a
+  qué hora se había usado.
+
 ## ¿Qué hace?
 
 1. **Genera boletos únicos**: registra cada boleto en la base de datos con un código

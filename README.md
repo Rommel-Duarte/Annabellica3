@@ -36,7 +36,6 @@ en la puerta.
 - **[endroid/qr-code](https://github.com/endroid/qr-code)** para generar los QR, instalado con **Composer**
 - **GD** para componer el QR sobre la plantilla del boleto
 - **XAMPP** (Apache + MariaDB + phpMyAdmin) como servidor local durante los eventos
-- **SonarQube** para el análisis estático del código (`sonar-project.properties`)
 
 ## Cómo funciona
 

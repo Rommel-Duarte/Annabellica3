@@ -22,6 +22,12 @@ Datos reales de **Annabellica IV** (30 de octubre de 2026):
 - Cada boleto solo se pudo usar una vez: el sistema rechazaba los repetidos y mostraba a
   qué hora se había usado.
 
+### El sistema en el evento
+
+<p align="center">
+  <img src="docs/demo-evento.gif" alt="Validación de boletos en la entrada de Annabellica IV" width="300">
+</p>
+
 ## ¿Qué hace?
 
 1. **Genera boletos únicos**: registra cada boleto en la base de datos con un código
@@ -90,7 +96,7 @@ Así se usó en los eventos:
 2. Clona el repositorio dentro de `htdocs`, con el nombre `annabellica`:
    ```bash
    cd C:/xampp/htdocs
-   git clone https://github.com/Stuuv/Annabellica3 annabellica
+   git clone https://github.com/Rommel-Duarte/Annabellica3 annabellica
    cd annabellica
    composer install
    ```
@@ -112,9 +118,10 @@ Así se usó en los eventos:
 4. **Día del evento**: el staff escanea el QR de cada asistente y ve en pantalla si puede
    pasar. Las estadísticas se consultan en `http://localhost/annabellica/stats.php`.
 
-> Para escanear desde un celular, la URL del QR debe apuntar a la IP de la computadora en
-> la red local (por ejemplo `http://192.168.1.50/annabellica/validar.php`) en lugar de
-> `localhost`.
+> En los eventos, la validación se hizo con la **webcam de la laptop** y un escáner de QR en
+> el navegador: al leer el código se abre `validar.php` en `localhost` y aparece la pantalla
+> verde o roja. Para escanear desde un celular, la URL del QR tendría que apuntar a la IP de
+> la computadora en la red local (por ejemplo `http://192.168.1.50/annabellica/validar.php`).
 
 ## Alternativa: Docker
 
